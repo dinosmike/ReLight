@@ -68,6 +68,9 @@ public sealed class LightEngine : IDisposable
 
     double _viewTime = -1;
 
+    /// <summary>The same frames over the network to a WLED controller, when switched on in the settings.</summary>
+    public WledOutput Wled { get; } = new();
+
     /// <summary>Set when music mode cannot open the sound output.</summary>
     public string? AudioError { get; private set; }
 
@@ -123,6 +126,13 @@ public sealed class LightEngine : IDisposable
         byte[]? lastPacket = null;
         double lastSent = -10;
 
+        // Black on every output that listens: the strip by COM port and WLED.
+        void SendBlack(int outputCount, int leds)
+        {
+            if (_device.State == DeviceState.Connected) _device.Send(new byte[Math.Max(1, outputCount) * 3]);
+            if (Wled.Active) Wled.Send(new byte[Math.Max(1, leds) * 3]);
+        }
+
         void ReleaseSources()
         {
             screen?.Dispose(); screen = null; sampler = null; CaptureName = null;
@@ -135,6 +145,7 @@ public sealed class LightEngine : IDisposable
             double now = clock.Elapsed.TotalSeconds, dt = Math.Min(0.2, now - last);
             last = now;
 
+            Wled.Configure(_settings.WledEnabled, _settings.WledHost);
             if (Volatile.Read(ref _suspended) > 0)
             {
                 ReleaseSources();
@@ -156,17 +167,19 @@ public sealed class LightEngine : IDisposable
             }
 
             int outputCount = Math.Max(layout.Count, _settings.KnownLedCount);
-            if (!_settings.LightOn || _device.State != DeviceState.Connected || layout.Count == 0)
+            bool strip = _device.State == DeviceState.Connected, wled = Wled.Active;
+            if (!_settings.LightOn || !(strip || wled) || layout.Count == 0)
             {
                 ReleaseSources();
-                if (!dark && _device.State == DeviceState.Connected)
+                if (!dark && (strip || wled))
                 {
-                    _device.Send(new byte[Math.Max(1, outputCount) * 3]);
+                    SendBlack(outputCount, layout.Count);
                     Array.Clear(current);
                     lastPacket = null;
                     dark = true;
                 }
-                if (_device.State != DeviceState.Connected) dark = false;
+                else if (dark && wled && !Wled.HasFrame) Wled.Send(new byte[Math.Max(1, layout.Count) * 3]); // WLED switched on while dark
+                if (!strip && !wled) dark = false;
                 Fps = 0;
                 Thread.Sleep(100);
                 continue;
@@ -182,7 +195,7 @@ public sealed class LightEngine : IDisposable
                     ReleaseSources();
                     if (!excludedDark)
                     {
-                        _device.Send(new byte[Math.Max(1, outputCount) * 3]);
+                        SendBlack(outputCount, layout.Count);
                         Array.Clear(current);
                         lastPacket = null;
                         excludedDark = true;
@@ -276,7 +289,8 @@ public sealed class LightEngine : IDisposable
                          && now - lastSent < 1;
             if (!still)
             {
-                _device.Send(packet);
+                if (strip) _device.Send(packet);
+                if (wled) Wled.Send(ToBytes(current, layout.Count, "RGB")); // WLED keeps its own color order
                 lastPacket = packet;
                 lastSent = now;
             }
@@ -290,7 +304,7 @@ public sealed class LightEngine : IDisposable
             }
 
             // Never ask for more frames than the serial line can carry.
-            double lineMs = (6 + 3.0 * outputCount) * 10 * 1000 / Math.Max(9600, _device.BaudRate) * 1.05;
+            double lineMs = strip ? (6 + 3.0 * outputCount) * 10 * 1000 / Math.Max(9600, _device.BaudRate) * 1.05 : 0;
             double wantMs = 1000.0 / (mode switch
             {
                 LightMode.Screen or LightMode.Cinema => Math.Clamp(_settings.ScreenFps, 5, 60),
@@ -426,13 +440,13 @@ public sealed class LightEngine : IDisposable
         }
     }
 
-    byte[] ToBytes(float[] current, int outputCount)
+    byte[] ToBytes(float[] current, int outputCount, string? order = null)
     {
         var colors = new Color[outputCount];
         int n = current.Length / 3;
         for (int i = 0; i < outputCount; i++)
             colors[i] = i < n ? Color.FromArgb(Clamp(current[i * 3]), Clamp(current[i * 3 + 1]), Clamp(current[i * 3 + 2])) : Color.Black;
-        return ColorOutput.ToBytes(colors, _settings.ColorOrder, _settings.Brightness);
+        return ColorOutput.ToBytes(colors, order ?? _settings.ColorOrder, _settings.Brightness);
     }
 
     static int Clamp(float v) => Math.Clamp((int)(v + 0.5f), 0, 255);
@@ -442,6 +456,7 @@ public sealed class LightEngine : IDisposable
         _running = false;
         _thread?.Join(2000);
         _thread = null;
+        Wled.Dispose();
     }
 }
 

@@ -38,6 +38,29 @@ public class EngineDetectorTests : IDisposable
         Assert.Equal(EngineDetector.Engine.Unreal, EngineDetector.Detect(exe));
     }
 
+    [Theory]
+    [InlineData(EngineDetector.Engine.ReEngine, "RE4", "re4.exe", "re_chunk_000.pak")]
+    [InlineData(EngineDetector.Engine.Frostbite, "BF", "bf1.exe", "Data\\initfs_Win32")]
+    [InlineData(EngineDetector.Engine.Source, "CS2", "cs2.exe", "engine2.dll")]
+    [InlineData(EngineDetector.Engine.Source, "HL2", "hl2.exe", "bin\\engine.dll")]
+    [InlineData(EngineDetector.Engine.Godot, "GD", "MyGame.exe", "MyGame.pck")]
+    [InlineData(EngineDetector.Engine.GameMaker, "GM", "MyGame.exe", "data.win")]
+    public void OtherEngines_ByTheirFiles(EngineDetector.Engine expected, string folder, string exeName, string engineFile)
+    {
+        var exe = MakeFile(folder, exeName);
+        MakeFile([folder, .. engineFile.Split('\\')]);
+        Assert.Equal(expected, EngineDetector.Detect(exe));
+        Assert.True(EngineDetector.IsOther(expected));
+    }
+
+    [Fact]
+    public void RedEngine_ByContentFolder()
+    {
+        var exe = MakeFile("CP", "bin", "x64", "Cyberpunk2077.exe");
+        Directory.CreateDirectory(Path.Combine(_root, "CP", "archive", "pc", "content"));
+        Assert.Equal(EngineDetector.Engine.RedEngine, EngineDetector.Detect(exe));
+    }
+
     [Fact]
     public void OrdinaryProgram_IsNotAGame()
     {

@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "1.4",
+      "date": "2026-12-10",
+      "ru": [
+        "Вывод на ленту WLED по сети (экспериментально)",
+        "Распознавание других игровых движков в исключениях"
+      ],
+      "en": [
+        "WLED output over the network (experimental)",
+        "Other game engines in exclusions"
+      ]
+    },
+    {
       "version": "1.3",
       "date": "2026-11-16",
       "ru": [

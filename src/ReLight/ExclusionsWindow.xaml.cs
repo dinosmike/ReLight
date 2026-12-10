@@ -17,7 +17,7 @@ namespace ReLight;
 
 /// <summary>
 /// Programs (mostly games) that replace the chosen mode while they run, plus automatic
-/// detection of Unity and Unreal Engine games and of video players in front.
+/// detection of games by their engine and of video players in front.
 /// Every change applies at once; Save keeps it, Cancel (or closing) puts back what was there.
 /// </summary>
 public partial class ExclusionsWindow : Window
@@ -26,7 +26,7 @@ public partial class ExclusionsWindow : Window
 
     readonly AppSettings _settings;
     readonly List<ExclusionRule> _rules;
-    readonly ExclusionRule _unity, _unreal, _players; // the automatic options use the same editor as the rules
+    readonly ExclusionRule _unity, _unreal, _other, _players; // the automatic options use the same editor as the rules
     readonly Snapshot _before;
     bool _saved;
 
@@ -35,7 +35,7 @@ public partial class ExclusionsWindow : Window
 
     /// <summary>What the exclusion settings were when the window opened, for Cancel.</summary>
     sealed record Snapshot(List<ExclusionRule> Rules, bool AutoUnity, ExclusionRule Unity, bool AutoUnreal, ExclusionRule Unreal,
-        bool AutoPlayers, ExclusionRule Players);
+        bool AutoOther, ExclusionRule Other, bool AutoPlayers, ExclusionRule Players);
 
     public ExclusionsWindow(AppSettings settings)
     {
@@ -43,16 +43,19 @@ public partial class ExclusionsWindow : Window
         _rules = settings.Exclusions.Select(Copy).ToList();
         _unity = new ExclusionRule { Action = settings.UnityAction, Color = settings.UnityColor, Effect = settings.UnityEffect };
         _unreal = new ExclusionRule { Action = settings.UnrealAction, Color = settings.UnrealColor, Effect = settings.UnrealEffect };
+        _other = new ExclusionRule { Action = settings.OtherEnginesAction, Color = settings.OtherEnginesColor, Effect = settings.OtherEnginesEffect };
         _players = new ExclusionRule { Action = settings.PlayersAction, Color = settings.PlayersColor, Effect = settings.PlayersEffect };
         _before = new Snapshot(_rules.Select(Copy).ToList(), settings.AutoUnity, Copy(_unity), settings.AutoUnreal, Copy(_unreal),
-            settings.AutoPlayers, Copy(_players));
+            settings.AutoOtherEngines, Copy(_other), settings.AutoPlayers, Copy(_players));
         InitializeComponent();
 
         UnityEditor.Content = ActionEditor(_unity, Apply);
         UnrealEditor.Content = ActionEditor(_unreal, Apply);
+        OtherEditor.Content = ActionEditor(_other, Apply);
         PlayersEditor.Content = ActionEditor(_players, Apply);
         UnityBox.IsChecked = settings.AutoUnity;
         UnrealBox.IsChecked = settings.AutoUnreal;
+        OtherBox.IsChecked = settings.AutoOtherEngines;
         PlayersBox.IsChecked = settings.AutoPlayers;
         ShowRules();
         Closing += (_, _) => { if (!_saved) Restore(); };
@@ -64,6 +67,7 @@ public partial class ExclusionsWindow : Window
         _settings.Exclusions = _rules.Select(Copy).ToList();
         _settings.AutoUnity = UnityBox.IsChecked == true;
         _settings.AutoUnreal = UnrealBox.IsChecked == true;
+        _settings.AutoOtherEngines = OtherBox.IsChecked == true;
         _settings.AutoPlayers = PlayersBox.IsChecked == true;
         _settings.UnityAction = _unity.Action;
         _settings.UnityColor = _unity.Color;
@@ -71,6 +75,9 @@ public partial class ExclusionsWindow : Window
         _settings.UnrealAction = _unreal.Action;
         _settings.UnrealColor = _unreal.Color;
         _settings.UnrealEffect = _unreal.Effect;
+        _settings.OtherEnginesAction = _other.Action;
+        _settings.OtherEnginesColor = _other.Color;
+        _settings.OtherEnginesEffect = _other.Effect;
         _settings.PlayersAction = _players.Action;
         _settings.PlayersColor = _players.Color;
         _settings.PlayersEffect = _players.Effect;
@@ -83,6 +90,7 @@ public partial class ExclusionsWindow : Window
         _settings.Exclusions = b.Rules.Select(Copy).ToList();
         _settings.AutoUnity = b.AutoUnity;
         _settings.AutoUnreal = b.AutoUnreal;
+        _settings.AutoOtherEngines = b.AutoOther;
         _settings.AutoPlayers = b.AutoPlayers;
         _settings.UnityAction = b.Unity.Action;
         _settings.UnityColor = b.Unity.Color;
@@ -90,6 +98,9 @@ public partial class ExclusionsWindow : Window
         _settings.UnrealAction = b.Unreal.Action;
         _settings.UnrealColor = b.Unreal.Color;
         _settings.UnrealEffect = b.Unreal.Effect;
+        _settings.OtherEnginesAction = b.Other.Action;
+        _settings.OtherEnginesColor = b.Other.Color;
+        _settings.OtherEnginesEffect = b.Other.Effect;
         _settings.PlayersAction = b.Players.Action;
         _settings.PlayersColor = b.Players.Color;
         _settings.PlayersEffect = b.Players.Effect;

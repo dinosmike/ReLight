@@ -43,7 +43,7 @@ public partial class MainWindow : Window
         _device.StateChanged += _ => Dispatcher.BeginInvoke(() => { UpdateStatus(); UpdateLightInfo(); });
         Loc.Changed += ApplyTexts;
         _deviceChangeDebounce.Tick += (_, _) => { _deviceChangeDebounce.Stop(); RefreshPorts(); };
-        _statusTimer.Tick += (_, _) => { UpdateLightInfo(); UpdateEffectTiles(); };
+        _statusTimer.Tick += (_, _) => { UpdateStatus(); UpdateLightInfo(); UpdateEffectTiles(); };
 
         _loading = true;
         BrightnessSlider.Value = Math.Clamp(_settings.Brightness, 5, 100);
@@ -217,16 +217,21 @@ public partial class MainWindow : Window
         UpdateStatus();
     }
 
+    /// <summary>Something takes the light: the strip by COM port, or WLED over the network.</summary>
+    bool Lit => _device.State == DeviceState.Connected || _engine.Wled.Active;
+
     void UpdateStatus()
     {
         var state = _device.State;
-        StatusText.Text = Loc.T("state." + state);
+        // Only WLED is lit: say so instead of "not connected"; the port controls stay about the COM strip.
+        bool wledOnly = state != DeviceState.Connected && _engine.Wled.Active;
+        StatusText.Text = Loc.T(wledOnly ? "state.wled" : "state." + state);
         // The port itself is shown in the list next to it; below the row only what went wrong.
         StatusDetail.Text = state == DeviceState.Error && !_device.PortBusy ? _device.LastError ?? "" : "";
         StatusDetail.Visibility = StatusDetail.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         BusyHint.Visibility = state == DeviceState.Error && _device.PortBusy ? Visibility.Visible : Visibility.Collapsed;
 
-        var brushKey = state switch
+        var brushKey = wledOnly ? "Rl.Status.Good" : state switch
         {
             DeviceState.Connected => "Rl.Status.Good",
             DeviceState.Connecting or DeviceState.Searching => "Rl.Status.Warn",
@@ -311,7 +316,7 @@ public partial class MainWindow : Window
 
     void UpdateLightInfo()
     {
-        bool connected = _device.State == DeviceState.Connected;
+        bool connected = Lit;
         LightHint.Visibility = !connected && _settings.LightOn ? Visibility.Visible : Visibility.Collapsed;
         CaptureInfo.Text = connected && _settings.LightOn && _engine.CaptureName != null
             ? Loc.T("screen.status", _engine.CaptureName, Math.Round(_engine.Fps))
@@ -563,7 +568,7 @@ public partial class MainWindow : Window
             do
             {
                 _scanAgain = false;
-                bool needed = _settings.Exclusions.Count > 0 || _settings.AutoUnity || _settings.AutoUnreal || _settings.AutoPlayers;
+                bool needed = _settings.Exclusions.Count > 0 || _settings.AutoUnity || _settings.AutoUnreal || _settings.AutoOtherEngines || _settings.AutoPlayers;
                 var found = needed ? await Task.Run(() => ExclusionScanner.Find(_settings)) : null;
                 if (found?.Action != _engine.Exclusion?.Action || found?.Program != _engine.Exclusion?.Program
                     || found?.Color != _engine.Exclusion?.Color || found?.Effect != _engine.Exclusion?.Effect)
@@ -763,7 +768,7 @@ public partial class MainWindow : Window
     void PaintTile(EffectTile t)
     {
         bool chosen = _settings.PlaylistOn ? _settings.Playlist.Contains(t.Info.Id) : _settings.Effect == t.Info.Id;
-        bool playing = _settings.Mode == LightMode.Rainbow && _engine.Effects.CurrentId == t.Info.Id && _device.State == DeviceState.Connected;
+        bool playing = _settings.Mode == LightMode.Rainbow && _engine.Effects.CurrentId == t.Info.Id && Lit;
         t.Root.SetResourceReference(Border.BackgroundProperty, chosen ? "Rl.Button.Accent.Background" : "Rl.Input");
         t.Root.SetResourceReference(Border.BorderBrushProperty, chosen ? "Rl.Accent" : t.Root.IsMouseOver ? "Rl.Accent.Dim" : "Rl.Border");
         t.Name.SetResourceReference(TextBlock.ForegroundProperty, playing || (chosen && !_settings.PlaylistOn) ? "Rl.Accent" : "Rl.Text.Primary");
@@ -804,12 +809,15 @@ public partial class MainWindow : Window
         LayoutKnown.Visibility = _settings.KnownLedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    void Setup_Click(object sender, RoutedEventArgs e)
+    void Setup_Click(object sender, RoutedEventArgs e) => OpenLayout(this);
+
+    /// <summary>The layout setup over <paramref name="owner"/> (the main window, or the WLED help from the settings).</summary>
+    void OpenLayout(Window owner)
     {
         _engine.Suspend();
         try
         {
-            new CalibrationWindow(_settings, _device, ScreenHelper.Find(_settings.Monitor)) { Owner = this }.ShowDialog();
+            new CalibrationWindow(_settings, _device, ScreenHelper.Find(_settings.Monitor)) { Owner = owner }.ShowDialog();
         }
         finally
         {
@@ -905,6 +913,7 @@ public partial class MainWindow : Window
         else
             window.Owner = this;
         _settingsWindow = window;
+        window.LayoutRequested += OpenLayout;
         window.Closed += (_, _) => _settingsWindow = null;
         // Each change works at once; Cancel calls this again with the old values.
         // Frame rate, capture depth and color order are read by the engine on every frame by themselves.

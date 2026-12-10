@@ -30,10 +30,13 @@ public sealed class ExclusionRule
 /// <summary>Why the screen mode is replaced right now.</summary>
 public sealed record ActiveExclusion(string Program, ExclusionAction Action, string Reason, string? Color = null, string? Effect = null);
 
-/// <summary>Recognises games made with Unity or Unreal Engine by the engine files next to the exe.</summary>
+/// <summary>Recognises games by their engine's files next to the exe: Unity, Unreal and a few other well-known engines.</summary>
 public static class EngineDetector
 {
-    public enum Engine { None, Unity, Unreal }
+    public enum Engine { None, Unity, Unreal, ReEngine, Frostbite, Source, RedEngine, Godot, GameMaker }
+
+    /// <summary>The engines behind the "other engines" option.</summary>
+    public static bool IsOther(Engine engine) => engine >= Engine.ReEngine;
 
     static readonly Dictionary<string, Engine> Cache = new(StringComparer.OrdinalIgnoreCase);
 
@@ -74,11 +77,37 @@ public static class EngineDetector
                     if (Directory.Exists(System.IO.Path.Combine(up.FullName, "Engine", "Binaries")))
                         return Engine.Unreal;
             }
+
+            return Other(dir, name, d);
         }
         catch
         {
             // No access to the folder: just not recognised.
         }
+        return Engine.None;
+    }
+
+    /// <summary>A handful of file checks, once per exe (the result is cached).</summary>
+    static Engine Other(string dir, string name, DirectoryInfo d)
+    {
+        bool Here(params string[] parts) => File.Exists(System.IO.Path.Combine([dir, .. parts]));
+
+        // RE Engine (Capcom: Resident Evil 2-4, 7, 8, Devil May Cry 5, Street Fighter 6, Monster Hunter Rise/Wilds).
+        if (Here("re_chunk_000.pak")) return Engine.ReEngine;
+        // Frostbite (Battlefield, EA Sports FC, Need for Speed, Dragon Age, Mass Effect Andromeda).
+        if (Here("Data", "initfs_Win32") || Here("Data", "layout.toc")) return Engine.Frostbite;
+        // Source 2 (Counter-Strike 2, Dota 2, Half-Life: Alyx) and Source (Half-Life 2, Portal 2, Left 4 Dead 2, TF2).
+        if (Here("engine2.dll") || Here("bin", "engine.dll")) return Engine.Source;
+        // REDengine: The Witcher 3 and Cyberpunk 2077, the exe in "bind" with the game's content two levels up.
+        if (d.Name.Equals("x64", StringComparison.OrdinalIgnoreCase)
+            && d.Parent?.Name.Equals("bin", StringComparison.OrdinalIgnoreCase) == true
+            && d.Parent.Parent is { } game
+            && (Directory.Exists(System.IO.Path.Combine(game.FullName, "archive", "pc", "content"))
+                || Directory.Exists(System.IO.Path.Combine(game.FullName, "content", "content0"))))
+            return Engine.RedEngine;
+        // Godot keeps the game in "<Game>.pck", GameMaker in "data.win".
+        if (Here(name + ".pck")) return Engine.Godot;
+        if (Here("data.win")) return Engine.GameMaker;
         return Engine.None;
     }
 }
@@ -98,7 +127,7 @@ public static class VideoPlayers
 
 /// <summary>
 /// Looks every couple of seconds (and at once when another window comes to the front) for
-/// programs from the exclusion list, video players in front and, if asked, Unity and Unreal games.
+/// programs from the exclusion list, video players in front and, if asked, games found by their engine.
 /// Order: a player (or a "cinema" rule) whose window is in front, then rules for running
 /// programs, then games found by their engine.
 /// </summary>
@@ -143,7 +172,7 @@ public static class ExclusionScanner
                 if (rule != null) return new ActiveExclusion(name, rule.Action, "rule", rule.Color, rule.Effect);
             }
 
-            if (!settings.AutoUnity && !settings.AutoUnreal) return null;
+            if (!settings.AutoUnity && !settings.AutoUnreal && !settings.AutoOtherEngines) return null;
             lock (Paths)
             {
                 var alive = processes.Select(p => p.Id).ToHashSet();
@@ -159,6 +188,8 @@ public static class ExclusionScanner
                     return new ActiveExclusion(p.ProcessName + ".exe", settings.UnityAction, "unity", settings.UnityColor, settings.UnityEffect);
                 if (engine == EngineDetector.Engine.Unreal && settings.AutoUnreal)
                     return new ActiveExclusion(p.ProcessName + ".exe", settings.UnrealAction, "unreal", settings.UnrealColor, settings.UnrealEffect);
+                if (EngineDetector.IsOther(engine) && settings.AutoOtherEngines)
+                    return new ActiveExclusion(p.ProcessName + ".exe", settings.OtherEnginesAction, "engine", settings.OtherEnginesColor, settings.OtherEnginesEffect);
             }
             return null;
         }

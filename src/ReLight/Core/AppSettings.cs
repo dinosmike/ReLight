@@ -99,6 +99,12 @@ public sealed class AppSettings
     public bool AutoConnect { get; set; }
     public int BaudRate { get; set; } = 115200;
     public string ColorOrder { get; set; } = "RGB";
+
+    /// <summary>Beta: the same frames also go to a WLED controller over the network (DDP).</summary>
+    public bool WledEnabled { get; set; }
+
+    /// <summary>WLED's IP address or host name.</summary>
+    public string? WledHost { get; set; }
     public int Brightness { get; set; } = 100;
 
     // ----- light -----
@@ -196,6 +202,11 @@ public sealed class AppSettings
     public ExclusionAction UnrealAction { get; set; } = ExclusionAction.Color;
     public string? UnrealColor { get; set; } = "#00FF40";
     public string? UnrealEffect { get; set; }
+    /// <summary>Other well-known engines: RE Engine, Frostbite, Source, REDengine, Godot, GameMaker.</summary>
+    public bool AutoOtherEngines { get; set; }
+    public ExclusionAction OtherEnginesAction { get; set; } = ExclusionAction.Color;
+    public string? OtherEnginesColor { get; set; } = "#FF8C00";
+    public string? OtherEnginesEffect { get; set; }
 
     /// <summary>Known video players switch the light while their window is in front; off until switched on.</summary>
     public bool AutoPlayers { get; set; }

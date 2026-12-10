@@ -130,14 +130,18 @@
                                 <RowDefinition Height="46"/>
                                 <RowDefinition Height="46"/>
                                 <RowDefinition Height="46"/>
+                                <RowDefinition Height="46"/>
                             </Grid.RowDefinitions>
                             <CheckBox x:Name="UnityBox" Content="{DynamicResource Loc.ex.unity}" VerticalAlignment="Center" Click="Engine_Click"/>
                             <ContentControl x:Name="UnityEditor" Grid.Column="1" VerticalAlignment="Center"/>
                             <CheckBox x:Name="UnrealBox" Grid.Row="1" Content="{DynamicResource Loc.ex.unreal}" VerticalAlignment="Center" Click="Engine_Click"/>
                             <ContentControl x:Name="UnrealEditor" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center"/>
-                            <CheckBox x:Name="PlayersBox" Grid.Row="2" Content="{DynamicResource Loc.ex.players}" VerticalAlignment="Center"
+                            <CheckBox x:Name="OtherBox" Grid.Row="2" Content="{DynamicResource Loc.ex.other}" VerticalAlignment="Center"
+                                      ToolTip="{DynamicResource Loc.ex.other.tip}" Click="Engine_Click"/>
+                            <ContentControl x:Name="OtherEditor" Grid.Row="2" Grid.Column="1" VerticalAlignment="Center"/>
+                            <CheckBox x:Name="PlayersBox" Grid.Row="3" Content="{DynamicResource Loc.ex.players}" VerticalAlignment="Center"
                                       ToolTip="{DynamicResource Loc.ex.players.tip}" Click="Engine_Click"/>
-                            <ContentControl x:Name="PlayersEditor" Grid.Row="2" Grid.Column="1" VerticalAlignment="Center"/>
+                            <ContentControl x:Name="PlayersEditor" Grid.Row="3" Grid.Column="1" VerticalAlignment="Center"/>
                         </Grid>
                         <TextBlock Style="{StaticResource Rl.Muted}" FontSize="11" Margin="0,10,0,0" Text="{DynamicResource Loc.ex.engines.hint}"/>
                     </StackPanel>
